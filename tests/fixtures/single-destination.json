@@ -4,8 +4,7 @@
     "tools": [
       {
         "name": "ntfy_me",
-        "title": "Send ntfy notification",
-        "description": "Send a notification to the user via ntfy. Use this tool when the user asks to 'send a notification', 'notify me', 'send me an alert', 'message me', 'ping me', or any similar request. This tool is perfect for sending status updates, alerts, reminders, or notifications about completed tasks.",
+        "description": "Send ntfy notification with optional view or callback buttons. Wait using returned IDs.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -46,31 +45,86 @@
               "description": "Whether to format the message with Markdown support",
               "type": "boolean"
             },
+            "callbackOptions": {
+              "type": "object",
+              "properties": {
+                "expiresInSeconds": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "exclusive": {
+                  "description": "Default true: first tap cancels sibling callbacks.",
+                  "type": "boolean"
+                },
+                "delivery": {
+                  "description": "Native POST (default) or open a browser confirmation form.",
+                  "type": "string",
+                  "enum": [
+                    "http",
+                    "confirm"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "actions": {
-              "description": "Optional array of view actions to add to the notification (max 3; each url must be http:// or https://)",
+              "description": "Up to three view links or callbacks (label, value). Use ntfy_me_wait with returned IDs.",
               "maxItems": 3,
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "action": {
-                    "type": "string",
-                    "const": "view"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "view"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "clear": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "label",
+                      "url"
+                    ]
                   },
-                  "label": {
-                    "type": "string"
-                  },
-                  "url": {
-                    "type": "string"
-                  },
-                  "clear": {
-                    "type": "boolean"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "clear": {
+                        "type": "boolean"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "callback"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "value",
+                      "action"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "action",
-                  "label",
-                  "url"
                 ]
               }
             },
@@ -99,6 +153,261 @@
             "title",
             "message"
           ]
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_ask",
+        "description": "Send one exclusive question and wait. On timeout resume with ntfy_me_wait, do not resend.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "Notification title/status"
+            },
+            "message": {
+              "type": "string",
+              "description": "Notification message/body"
+            },
+            "accessToken": {
+              "description": "Optional access token for authentication (defaults to NTFY_TOKEN env var)",
+              "type": "string"
+            },
+            "priority": {
+              "description": "Message priority level",
+              "default": "default",
+              "type": "string",
+              "enum": [
+                "min",
+                "low",
+                "default",
+                "high",
+                "max",
+                ""
+              ]
+            },
+            "tags": {
+              "description": "Tags for the notification",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "markdown": {
+              "description": "Whether to format the message with Markdown support",
+              "type": "boolean"
+            },
+            "click": {
+              "description": "Optional link opened when the notification is tapped (http://, https://, mailto:, geo: or ntfy://)",
+              "type": "string"
+            },
+            "attach": {
+              "description": "Optional link (http:// or https://) to an image or file to attach; the user's device downloads it, so it must be reachable from there. If omitted, the first image in the message is attached. Set to \"\" to attach nothing. With an attachment, the message can be at most 4096 bytes",
+              "type": "string"
+            },
+            "filename": {
+              "description": "Optional name shown for the attachment, e.g. screenshot.png. Ignored without an attachment",
+              "type": "string"
+            },
+            "icon": {
+              "description": "Optional link (http:// or https://) to a PNG or JPEG shown as the notification's icon",
+              "type": "string"
+            },
+            "email": {
+              "description": "Set to true to also email this notification to the address the server operator configured, or false to skip the email when it is on by default. Omit to use the operator's default",
+              "type": "boolean"
+            },
+            "choices": {
+              "minItems": 1,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "clear": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "expiresInSeconds": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "delivery": {
+              "description": "Native POST (default) or open a browser confirmation form.",
+              "type": "string",
+              "enum": [
+                "http",
+                "confirm"
+              ]
+            },
+            "timeoutSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 300
+            }
+          },
+          "required": [
+            "title",
+            "message",
+            "choices"
+          ],
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_wait",
+        "description": "Wait by callbackIds or notificationIds. any (default), all or count of distinct buttons. Includes previous taps; results are not consumed.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "mode": {
+              "default": "any",
+              "type": "string",
+              "enum": [
+                "any",
+                "all",
+                "count"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "timeoutSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 300
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_status",
+        "description": "Inspect callbackIds or notificationIds without waiting.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_cancel",
+        "description": "Revoke pending callbackIds or notificationIds.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_list",
+        "description": "List the latest 100 callbacks for this API key.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
         },
         "execution": {
           "taskSupport": "forbidden"
@@ -430,7 +739,7 @@
       "[NTFYME-LOG-INFO]: No NTFY_TOKEN configured for http://127.0.0.1:PORT/alerts. Assuming the topic is public unless an accessToken is supplied per request.",
       "[NTFYME-LOG-INFO]: Topic locked to NTFY_TOPIC (alerts). Set NTFY_ALLOW_TOPIC_OVERRIDE=true to let tools choose a topic.",
       "[NTFYME-LOG-INFO]: Server locked to NTFY_URL (http://127.0.0.1:PORT). Set NTFY_ALLOW_URL_OVERRIDE=true to let tools choose a server.",
-      "[NTFYME-LOG-INFO]: ntfy-me-mcp running on stdio",
+      "[NTFYME-LOG-INFO]: Streamable HTTP listening",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts and 1 view action(s)",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts",
@@ -548,7 +857,7 @@
       "[NTFYME-LOG-INFO]: Using configured access token for http://127.0.0.1:PORT/alerts.",
       "[NTFYME-LOG-INFO]: Topic locked to NTFY_TOPIC (alerts). Set NTFY_ALLOW_TOPIC_OVERRIDE=true to let tools choose a topic.",
       "[NTFYME-LOG-INFO]: Server locked to NTFY_URL (http://127.0.0.1:PORT). Set NTFY_ALLOW_URL_OVERRIDE=true to let tools choose a server.",
-      "[NTFYME-LOG-INFO]: ntfy-me-mcp running on stdio",
+      "[NTFYME-LOG-INFO]: Streamable HTTP listening",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts and 1 view action(s)",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts",
@@ -570,8 +879,7 @@
     "tools": [
       {
         "name": "ntfy_me",
-        "title": "Send ntfy notification",
-        "description": "Send a notification to the user via ntfy. Use this tool when the user asks to 'send a notification', 'notify me', 'send me an alert', 'message me', 'ping me', or any similar request. This tool is perfect for sending status updates, alerts, reminders, or notifications about completed tasks.",
+        "description": "Send ntfy notification with optional view or callback buttons. Wait using returned IDs.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -620,31 +928,86 @@
               "description": "Whether to format the message with Markdown support",
               "type": "boolean"
             },
+            "callbackOptions": {
+              "type": "object",
+              "properties": {
+                "expiresInSeconds": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "exclusive": {
+                  "description": "Default true: first tap cancels sibling callbacks.",
+                  "type": "boolean"
+                },
+                "delivery": {
+                  "description": "Native POST (default) or open a browser confirmation form.",
+                  "type": "string",
+                  "enum": [
+                    "http",
+                    "confirm"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "actions": {
-              "description": "Optional array of view actions to add to the notification (max 3; each url must be http:// or https://)",
+              "description": "Up to three view links or callbacks (label, value). Use ntfy_me_wait with returned IDs.",
               "maxItems": 3,
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "action": {
-                    "type": "string",
-                    "const": "view"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "view"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "clear": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "label",
+                      "url"
+                    ]
                   },
-                  "label": {
-                    "type": "string"
-                  },
-                  "url": {
-                    "type": "string"
-                  },
-                  "clear": {
-                    "type": "boolean"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "clear": {
+                        "type": "boolean"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "callback"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "value",
+                      "action"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "action",
-                  "label",
-                  "url"
                 ]
               }
             },
@@ -673,6 +1036,269 @@
             "title",
             "message"
           ]
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_ask",
+        "description": "Send one exclusive question and wait. On timeout resume with ntfy_me_wait, do not resend.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "Notification title/status"
+            },
+            "message": {
+              "type": "string",
+              "description": "Notification message/body"
+            },
+            "topic": {
+              "description": "Topic to send the notification to. One of: alerts, listed. Defaults to alerts (NTFY_TOPIC)",
+              "type": "string",
+              "enum": [
+                "alerts",
+                "listed"
+              ]
+            },
+            "accessToken": {
+              "description": "Optional access token for authentication (defaults to NTFY_TOKEN env var)",
+              "type": "string"
+            },
+            "priority": {
+              "description": "Message priority level",
+              "default": "default",
+              "type": "string",
+              "enum": [
+                "min",
+                "low",
+                "default",
+                "high",
+                "max",
+                ""
+              ]
+            },
+            "tags": {
+              "description": "Tags for the notification",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "markdown": {
+              "description": "Whether to format the message with Markdown support",
+              "type": "boolean"
+            },
+            "click": {
+              "description": "Optional link opened when the notification is tapped (http://, https://, mailto:, geo: or ntfy://)",
+              "type": "string"
+            },
+            "attach": {
+              "description": "Optional link (http:// or https://) to an image or file to attach; the user's device downloads it, so it must be reachable from there. If omitted, the first image in the message is attached. Set to \"\" to attach nothing. With an attachment, the message can be at most 4096 bytes",
+              "type": "string"
+            },
+            "filename": {
+              "description": "Optional name shown for the attachment, e.g. screenshot.png. Ignored without an attachment",
+              "type": "string"
+            },
+            "icon": {
+              "description": "Optional link (http:// or https://) to a PNG or JPEG shown as the notification's icon",
+              "type": "string"
+            },
+            "email": {
+              "description": "Set to true to also email this notification to the address the server operator configured, or false to skip the email when it is on by default. Omit to use the operator's default",
+              "type": "boolean"
+            },
+            "choices": {
+              "minItems": 1,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "clear": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "expiresInSeconds": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "delivery": {
+              "description": "Native POST (default) or open a browser confirmation form.",
+              "type": "string",
+              "enum": [
+                "http",
+                "confirm"
+              ]
+            },
+            "timeoutSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 300
+            }
+          },
+          "required": [
+            "title",
+            "message",
+            "choices"
+          ],
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_wait",
+        "description": "Wait by callbackIds or notificationIds. any (default), all or count of distinct buttons. Includes previous taps; results are not consumed.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "mode": {
+              "default": "any",
+              "type": "string",
+              "enum": [
+                "any",
+                "all",
+                "count"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "timeoutSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 300
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_status",
+        "description": "Inspect callbackIds or notificationIds without waiting.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_cancel",
+        "description": "Revoke pending callbackIds or notificationIds.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_list",
+        "description": "List the latest 100 callbacks for this API key.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
         },
         "execution": {
           "taskSupport": "forbidden"
@@ -992,7 +1618,7 @@
       "[NTFYME-LOG-INFO]: Topics limited to NTFY_TOPIC and NTFY_TOPICS_ALLOWLIST: alerts, listed.",
       "[NTFYME-LOG-WARNING]: NTFY_TOPICS_ALLOWLIST is set, so NTFY_ALLOW_TOPIC_OVERRIDE is ignored: tools can only choose an allowlisted topic.",
       "[NTFYME-LOG-INFO]: Server locked to NTFY_URL (http://127.0.0.1:PORT). Set NTFY_ALLOW_URL_OVERRIDE=true to let tools choose a server.",
-      "[NTFYME-LOG-INFO]: ntfy-me-mcp running on stdio",
+      "[NTFYME-LOG-INFO]: Streamable HTTP listening",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts and 1 view action(s)",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/listed",
       "[NTFYME-LOG-ERROR]: Failed to send ntfy notification: Error: Invalid email configuration: email was requested, but NTFY_EMAIL is not configured. Nothing was sent; send again without email.",
@@ -1010,8 +1636,7 @@
     "tools": [
       {
         "name": "ntfy_me",
-        "title": "Send ntfy notification",
-        "description": "Send a notification to the user via ntfy. Use this tool when the user asks to 'send a notification', 'notify me', 'send me an alert', 'message me', 'ping me', or any similar request. This tool is perfect for sending status updates, alerts, reminders, or notifications about completed tasks.",
+        "description": "Send ntfy notification with optional view or callback buttons. Wait using returned IDs.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -1071,31 +1696,86 @@
               "description": "Whether to format the message with Markdown support",
               "type": "boolean"
             },
+            "callbackOptions": {
+              "type": "object",
+              "properties": {
+                "expiresInSeconds": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "exclusive": {
+                  "description": "Default true: first tap cancels sibling callbacks.",
+                  "type": "boolean"
+                },
+                "delivery": {
+                  "description": "Native POST (default) or open a browser confirmation form.",
+                  "type": "string",
+                  "enum": [
+                    "http",
+                    "confirm"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "actions": {
-              "description": "Optional array of view actions to add to the notification (max 3; each url must be http:// or https://)",
+              "description": "Up to three view links or callbacks (label, value). Use ntfy_me_wait with returned IDs.",
               "maxItems": 3,
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "action": {
-                    "type": "string",
-                    "const": "view"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "view"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "clear": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "label",
+                      "url"
+                    ]
                   },
-                  "label": {
-                    "type": "string"
-                  },
-                  "url": {
-                    "type": "string"
-                  },
-                  "clear": {
-                    "type": "boolean"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "clear": {
+                        "type": "boolean"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "callback"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "value",
+                      "action"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "action",
-                  "label",
-                  "url"
                 ]
               }
             },
@@ -1124,6 +1804,280 @@
             "title",
             "message"
           ]
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_ask",
+        "description": "Send one exclusive question and wait. On timeout resume with ntfy_me_wait, do not resend.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "Notification title/status"
+            },
+            "message": {
+              "type": "string",
+              "description": "Notification message/body"
+            },
+            "url": {
+              "description": "Optional address of another ntfy server, without a path (defaults to NTFY_URL env var or https://ntfy.sh). NTFY_TOKEN is only sent to NTFY_URL; use accessToken for other servers",
+              "type": "string"
+            },
+            "topic": {
+              "description": "Optional custom ntfy topic (defaults to NTFY_TOPIC env var)",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\s*$"
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              ]
+            },
+            "accessToken": {
+              "description": "Optional access token for authentication (defaults to NTFY_TOKEN env var)",
+              "type": "string"
+            },
+            "priority": {
+              "description": "Message priority level",
+              "default": "default",
+              "type": "string",
+              "enum": [
+                "min",
+                "low",
+                "default",
+                "high",
+                "max",
+                ""
+              ]
+            },
+            "tags": {
+              "description": "Tags for the notification",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "markdown": {
+              "description": "Whether to format the message with Markdown support",
+              "type": "boolean"
+            },
+            "click": {
+              "description": "Optional link opened when the notification is tapped (http://, https://, mailto:, geo: or ntfy://)",
+              "type": "string"
+            },
+            "attach": {
+              "description": "Optional link (http:// or https://) to an image or file to attach; the user's device downloads it, so it must be reachable from there. If omitted, the first image in the message is attached. Set to \"\" to attach nothing. With an attachment, the message can be at most 4096 bytes",
+              "type": "string"
+            },
+            "filename": {
+              "description": "Optional name shown for the attachment, e.g. screenshot.png. Ignored without an attachment",
+              "type": "string"
+            },
+            "icon": {
+              "description": "Optional link (http:// or https://) to a PNG or JPEG shown as the notification's icon",
+              "type": "string"
+            },
+            "email": {
+              "description": "Set to true to also email this notification to the address the server operator configured, or false to skip the email when it is on by default. Omit to use the operator's default",
+              "type": "boolean"
+            },
+            "choices": {
+              "minItems": 1,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "clear": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "expiresInSeconds": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "delivery": {
+              "description": "Native POST (default) or open a browser confirmation form.",
+              "type": "string",
+              "enum": [
+                "http",
+                "confirm"
+              ]
+            },
+            "timeoutSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 300
+            }
+          },
+          "required": [
+            "title",
+            "message",
+            "choices"
+          ],
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_wait",
+        "description": "Wait by callbackIds or notificationIds. any (default), all or count of distinct buttons. Includes previous taps; results are not consumed.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "mode": {
+              "default": "any",
+              "type": "string",
+              "enum": [
+                "any",
+                "all",
+                "count"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "timeoutSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 300
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_status",
+        "description": "Inspect callbackIds or notificationIds without waiting.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_cancel",
+        "description": "Revoke pending callbackIds or notificationIds.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_list",
+        "description": "List the latest 100 callbacks for this API key.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
         },
         "execution": {
           "taskSupport": "forbidden"
@@ -1483,7 +2437,7 @@
       "[NTFYME-LOG-INFO]: Using configured access token for http://127.0.0.1:PORT/alerts.",
       "[NTFYME-LOG-INFO]: Topic overrides enabled (NTFY_ALLOW_TOPIC_OVERRIDE): tools accept a per-call topic.",
       "[NTFYME-LOG-INFO]: Server URL overrides enabled (NTFY_ALLOW_URL_OVERRIDE): tools accept a per-call url; NTFY_TOKEN is still only sent to NTFY_URL.",
-      "[NTFYME-LOG-INFO]: ntfy-me-mcp running on stdio",
+      "[NTFYME-LOG-INFO]: Streamable HTTP listening",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts and 1 view action(s)",
       "[NTFYME-LOG-WARNING]: Not sending NTFY_TOKEN: the request URL is not on the NTFY_URL server. Pass accessToken to authenticate with another server.",
       "[NTFYME-LOG-INFO]: Sending notification to http://localhost:PORT/other",
@@ -1767,7 +2721,7 @@
       "[NTFYME-LOG-INFO]: Topic locked to NTFY_TOPIC (alerts). Set NTFY_ALLOW_TOPIC_OVERRIDE=true to let tools choose a topic.",
       "[NTFYME-LOG-INFO]: Server locked to NTFY_URL (http://127.0.0.1:PORT). Set NTFY_ALLOW_URL_OVERRIDE=true to let tools choose a server.",
       "[NTFYME-LOG-INFO]: Every notification is also emailed to NTFY_EMAIL (NTFY_EMAIL_DEFAULT=true) unless a call sets email: false.",
-      "[NTFYME-LOG-INFO]: ntfy-me-mcp running on stdio",
+      "[NTFYME-LOG-INFO]: Streamable HTTP listening",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts and 1 view action(s) and forwarding to email",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts and forwarding to email",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts and forwarding to email",
@@ -2055,7 +3009,7 @@
       "[NTFYME-LOG-INFO]: Topic locked to NTFY_TOPIC (alerts). Set NTFY_ALLOW_TOPIC_OVERRIDE=true to let tools choose a topic.",
       "[NTFYME-LOG-INFO]: Server locked to NTFY_URL (http://127.0.0.1:PORT). Set NTFY_ALLOW_URL_OVERRIDE=true to let tools choose a server.",
       "[NTFYME-LOG-INFO]: Email enabled: tools can ask for a notification to be emailed to NTFY_EMAIL.",
-      "[NTFYME-LOG-INFO]: ntfy-me-mcp running on stdio",
+      "[NTFYME-LOG-INFO]: Streamable HTTP listening",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts and 1 view action(s)",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts",
@@ -2077,8 +3031,7 @@
     "tools": [
       {
         "name": "ntfy_me",
-        "title": "Send ntfy notification",
-        "description": "Send a notification to the user via ntfy. Use this tool when the user asks to 'send a notification', 'notify me', 'send me an alert', 'message me', 'ping me', or any similar request. This tool is perfect for sending status updates, alerts, reminders, or notifications about completed tasks.",
+        "description": "Send ntfy notification with optional view or callback buttons. Wait using returned IDs.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2119,31 +3072,86 @@
               "description": "Whether to format the message with Markdown support",
               "type": "boolean"
             },
+            "callbackOptions": {
+              "type": "object",
+              "properties": {
+                "expiresInSeconds": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "exclusive": {
+                  "description": "Default true: first tap cancels sibling callbacks.",
+                  "type": "boolean"
+                },
+                "delivery": {
+                  "description": "Native POST (default) or open a browser confirmation form.",
+                  "type": "string",
+                  "enum": [
+                    "http",
+                    "confirm"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "actions": {
-              "description": "Optional array of view actions to add to the notification (max 3; each url must be http:// or https://)",
+              "description": "Up to three view links or callbacks (label, value). Use ntfy_me_wait with returned IDs.",
               "maxItems": 3,
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "action": {
-                    "type": "string",
-                    "const": "view"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "view"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "clear": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "action",
+                      "label",
+                      "url"
+                    ]
                   },
-                  "label": {
-                    "type": "string"
-                  },
-                  "url": {
-                    "type": "string"
-                  },
-                  "clear": {
-                    "type": "boolean"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "clear": {
+                        "type": "boolean"
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "callback"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "value",
+                      "action"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "action",
-                  "label",
-                  "url"
                 ]
               }
             },
@@ -2172,6 +3180,261 @@
             "title",
             "message"
           ]
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_ask",
+        "description": "Send one exclusive question and wait. On timeout resume with ntfy_me_wait, do not resend.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "Notification title/status"
+            },
+            "message": {
+              "type": "string",
+              "description": "Notification message/body"
+            },
+            "accessToken": {
+              "description": "Optional access token for authentication (defaults to NTFY_TOKEN env var)",
+              "type": "string"
+            },
+            "priority": {
+              "description": "Message priority level",
+              "default": "default",
+              "type": "string",
+              "enum": [
+                "min",
+                "low",
+                "default",
+                "high",
+                "max",
+                ""
+              ]
+            },
+            "tags": {
+              "description": "Tags for the notification",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "markdown": {
+              "description": "Whether to format the message with Markdown support",
+              "type": "boolean"
+            },
+            "click": {
+              "description": "Optional link opened when the notification is tapped (http://, https://, mailto:, geo: or ntfy://)",
+              "type": "string"
+            },
+            "attach": {
+              "description": "Optional link (http:// or https://) to an image or file to attach; the user's device downloads it, so it must be reachable from there. If omitted, nothing is attached. Images in the message are sent as links. With an attachment, the message can be at most 4096 bytes",
+              "type": "string"
+            },
+            "filename": {
+              "description": "Optional name shown for the attachment, e.g. screenshot.png. Ignored without an attachment",
+              "type": "string"
+            },
+            "icon": {
+              "description": "Optional link (http:// or https://) to a PNG or JPEG shown as the notification's icon",
+              "type": "string"
+            },
+            "email": {
+              "description": "Set to true to also email this notification to the address the server operator configured, or false to skip the email when it is on by default. Omit to use the operator's default",
+              "type": "boolean"
+            },
+            "choices": {
+              "minItems": 1,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "clear": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "expiresInSeconds": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "delivery": {
+              "description": "Native POST (default) or open a browser confirmation form.",
+              "type": "string",
+              "enum": [
+                "http",
+                "confirm"
+              ]
+            },
+            "timeoutSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 300
+            }
+          },
+          "required": [
+            "title",
+            "message",
+            "choices"
+          ],
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_wait",
+        "description": "Wait by callbackIds or notificationIds. any (default), all or count of distinct buttons. Includes previous taps; results are not consumed.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "mode": {
+              "default": "any",
+              "type": "string",
+              "enum": [
+                "any",
+                "all",
+                "count"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "timeoutSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 300
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_status",
+        "description": "Inspect callbackIds or notificationIds without waiting.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_cancel",
+        "description": "Revoke pending callbackIds or notificationIds.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "callbackIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "notificationIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "ntfy_me_callback_list",
+        "description": "List the latest 100 callbacks for this API key.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
         },
         "execution": {
           "taskSupport": "forbidden"
@@ -2345,7 +3608,7 @@
       "[NTFYME-LOG-INFO]: Topic locked to NTFY_TOPIC (alerts). Set NTFY_ALLOW_TOPIC_OVERRIDE=true to let tools choose a topic.",
       "[NTFYME-LOG-INFO]: Server locked to NTFY_URL (http://127.0.0.1:PORT). Set NTFY_ALLOW_URL_OVERRIDE=true to let tools choose a server.",
       "[NTFYME-LOG-INFO]: Images in a message aren't attached automatically: NTFY_AUTO_ATTACH isn't true, 1 or yes.",
-      "[NTFYME-LOG-INFO]: ntfy-me-mcp running on stdio",
+      "[NTFYME-LOG-INFO]: Streamable HTTP listening",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts and 2 view action(s)",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts",
@@ -2371,7 +3634,7 @@
       "[NTFYME-LOG-INFO]: No NTFY_TOKEN configured for http://127.0.0.1:PORT/ alerts . Assuming the topic is public unless an accessToken is supplied per request.",
       "[NTFYME-LOG-INFO]: Topic locked to NTFY_TOPIC ( alerts ). Set NTFY_ALLOW_TOPIC_OVERRIDE=true to let tools choose a topic.",
       "[NTFYME-LOG-INFO]: Server locked to NTFY_URL (http://127.0.0.1:PORT). Set NTFY_ALLOW_URL_OVERRIDE=true to let tools choose a server.",
-      "[NTFYME-LOG-INFO]: ntfy-me-mcp running on stdio",
+      "[NTFYME-LOG-INFO]: Streamable HTTP listening",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts and 1 view action(s)",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts",
       "[NTFYME-LOG-INFO]: Sending notification to http://127.0.0.1:PORT/alerts",

@@ -41,7 +41,7 @@ describe("notifyToolInputSchema actions", () => {
                     buildAction(4),
                 ],
             })
-        ).toThrow(/At most 3 view actions/);
+        ).toThrow(/At most 3 actions/);
     });
 
     it("rejects non-http(s) action urls", () => {

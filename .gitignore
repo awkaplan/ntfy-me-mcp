@@ -1,5 +1,5 @@
-# The Claude Desktop bundle (npm run bundle)
-*.mcpb
+# Callback data
+*.sqlite*
 
 # Logs
 logs

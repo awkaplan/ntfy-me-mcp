@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import * as native from './native.js';
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -53,7 +54,12 @@ export async function ensureImage(): Promise<void> {
 
 /** Starts `ntfy serve` on a free loopback port and waits until it's healthy. */
 export async function startNtfy(name: string, env: Record<string, string> = {}): Promise<string> {
-    const envArgs = Object.entries({ ...NO_RATE_LIMITS, ...CACHE_FILE, ...env }).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
+    const settings = { ...NO_RATE_LIMITS, ...CACHE_FILE, ...env };
+    const url = process.env.NTFY_E2E_BINARY ? await native.launch(name,settings) : await container(name,settings);
+    return healthy(url,name);
+}
+async function container(name:string, settings:Record<string,string>) {
+    const envArgs = Object.entries(settings).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
     await docker(
         "run", "-d", "--rm", "--name", name, "--label", E2E_LABEL,
         "-p", "127.0.0.1::80", ...envArgs, NTFY_IMAGE, "serve"
@@ -61,7 +67,9 @@ export async function startNtfy(name: string, env: Record<string, string> = {}):
 
     const mapping = await docker("port", name, "80/tcp");
     const port = mapping.split("\n")[0].split(":").pop();
-    const url = `http://127.0.0.1:${port}`;
+    return `http://127.0.0.1:${port}`;
+}
+async function healthy(url:string,name:string) {
 
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline) {
@@ -77,11 +85,13 @@ export async function startNtfy(name: string, env: Record<string, string> = {}):
 }
 
 export async function stopNtfy(name: string): Promise<void> {
+    if (process.env.NTFY_E2E_BINARY) return native.stop(name);
     await docker("rm", "-f", name).catch(() => undefined);
 }
 
 /** Runs `ntfy <args>` inside a running container (for user and token setup). */
 export async function ntfyExec(name: string, env: Record<string, string>, ...args: string[]): Promise<string> {
+    if (process.env.NTFY_E2E_BINARY) return native.command(name,env,args);
     const envArgs = Object.entries(env).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
     const { stdout, stderr } = await execFileAsync("docker", ["exec", ...envArgs, name, "ntfy", ...args]);
     return `${stdout}${stderr}`.trim();

@@ -82,7 +82,7 @@ export function createProfileHandlers({ profiles, blank }) {
         return failure(`Profile ${profile.name}: ${error}${/[.!?]$/.test(error) ? "" : "."}${advice}`, profile.name);
     }
     return {
-        handleNotifyTool: ({ profile, ...input }) => call({ ...input, profile }, SENDING, (handlers) => handlers.handleNotifyTool(input)),
+        handleNotifyTool: ({ profile, ...input }, callbackUrls) => call({ ...input, profile }, SENDING, (handlers) => handlers.handleNotifyTool(input, callbackUrls)),
         handleFetchTool: ({ profile, ...input }) => call({ ...input, profile }, FETCHING, (handlers) => handlers.handleFetchTool(input)),
     };
 }

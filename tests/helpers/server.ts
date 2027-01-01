@@ -1,119 +1,112 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-// Starts the compiled server and talks to it like an MCP client. CI runs
-// `npm run build` before `npm test`.
-const entry = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "build", "index.js");
+import { join } from "node:path";
+import { once } from "node:events";
+import { randomBytes } from "node:crypto";
 
 export type JsonRpcResponse = {
     id: number;
     result?: {
-        tools?: Array<{ name: string; inputSchema: { properties: Record<string, { enum?: string[]; type?: string; anyOf?: unknown }> } }>;
+        tools?: Array<{
+            name: string;
+            inputSchema: { properties: Record<string, { enum?: string[]; type?: string; anyOf?: unknown }> };
+        }>;
         isError?: boolean;
         content?: Array<{ text: string }>;
         instructions?: string;
     };
 };
-
-export function spawnServer(extraEnv: Record<string, string>) {
-    // An empty folder, so that no .env can change the settings.
-    const cwd = mkdtempSync(join(tmpdir(), "ntfy-me-test-"));
-    const child = spawn(process.execPath, [entry], {
-        cwd,
-        env: {
-            PATH: process.env.PATH,
-            NTFY_TOPIC: "tool_list_probe",
-            NTFY_URL: "http://127.0.0.1:9",
-            NTFY_ALLOW_TOPIC_OVERRIDE: "false",
-            NTFY_ALLOW_URL_OVERRIDE: "false",
-            ...extraEnv,
+export function start(env: Record<string, string>, limitMs = 10000) {
+    const cwd = mkdtempSync(join(tmpdir(), "ntfy-http-"));
+    const key = randomBytes(32).toString("hex");
+    const child = spawn(
+        process.execPath,
+        ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../../build/index.js")],
+        {
+            cwd,
+            env: {
+                PATH: process.env.PATH,
+                NTFY_URL: "http://127.0.0.1:9",
+                NTFY_TOPIC: "tool_list_probe",
+                MCP_API_KEY: key,
+                PORT: "0",
+                NTFY_CALLBACK_PUBLIC_URL: "https://example.invalid",
+                ...env,
+            },
         },
-        stdio: ["pipe", "pipe", "pipe"],
+    );
+    let log = "";
+    const closed = once(child, "close").then(([code]) => {
+        rmSync(cwd, { recursive: true, force: true });
+        return code as number | null;
     });
-    child.once("close", () => rmSync(cwd, { recursive: true, force: true }));
-    return child;
-}
-
-/**
- * Initializes an MCP session, sends `requests` one after the other (ids from 2), and
- * returns the responses by id (1 is the answer to initialize) and the server's log.
- * The default limit is shorter than vitest's, so that a failure shows the log.
- */
-export async function exchange(
-    extraEnv: Record<string, string>,
-    requests: Array<{ method: string; params?: object }>,
-    limitMs = 4000
-) {
-    const child = spawnServer(extraEnv);
-    const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
-    let stderr = "";
-    child.stderr.on("data", (chunk) => (stderr += chunk));
-    const responses = new Map<number, JsonRpcResponse>();
-
-    try {
-        await new Promise<void>((resolve, reject) => {
-            let buffer = "";
-            const timer = setTimeout(() => reject(new Error(`missing JSON-RPC responses: ${stderr}`)), limitMs);
-            const send = (message: object) => child.stdin.write(`${JSON.stringify(message)}\n`);
-            child.stdout.on("data", (chunk) => {
-                buffer += chunk;
-                const lines = buffer.split("\n");
-                buffer = lines.pop() ?? "";
-                for (const line of lines.filter(Boolean)) {
-                    const message = JSON.parse(line) as JsonRpcResponse;
-                    if (typeof message.id !== "number") continue; // a notification
-                    responses.set(message.id, message);
-                    if (message.id === 1) {
-                        send({ jsonrpc: "2.0", method: "notifications/initialized" });
-                    }
-                    // Request n has the id n + 2.
-                    const next = requests.at(message.id - 1);
-                    if (next) {
-                        send({ jsonrpc: "2.0", id: message.id + 1, ...next });
-                    } else {
-                        clearTimeout(timer);
-                        resolve();
-                    }
-                }
-            });
-            send({
-                jsonrpc: "2.0",
-                id: 1,
-                method: "initialize",
-                params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } },
-            });
-        });
-    } finally {
-        child.kill();
-        // Read stderr only after the pipes close, so log lines written just
-        // before the last response can't be missed.
-        await closed;
-    }
-
-    return { responses, stderr };
-}
-
-// For configurations that should stop the server before it starts serving.
-export async function startupFailure(extraEnv: Record<string, string>) {
-    const child = spawnServer(extraEnv);
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk) => (stdout += chunk));
-    child.stderr.on("data", (chunk) => (stderr += chunk));
-
-    const exitCode = await new Promise<number | null>((resolve) => {
+    const ready = new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => {
             child.kill();
-            resolve(null);
-        }, 4000);
-        child.once("close", (code) => {
+            reject(new Error("Startup timed out"));
+        }, limitMs);
+        child.stderr.on("data", (chunk) => {
+            log += chunk;
+            const port = log.match(/Streamable HTTP listening on port (\d+)/)?.[1];
+            if (port) {
+                clearTimeout(timer);
+                resolve(`http://127.0.0.1:${port}`);
+            }
+        });
+        child.once("close", () => {
             clearTimeout(timer);
-            resolve(code);
+            reject(new Error(log));
         });
     });
-
-    return { exitCode, stdout, stderr };
+    return {
+        ready,
+        closed,
+        key,
+        stderr: () => log.replace(/listening on port \d+/, "listening"),
+        close: async () => {
+            child.kill();
+            await closed;
+        },
+    };
+}
+export async function exchange(
+    env: Record<string, string>,
+    requests: Array<{ method: string; params?: object }>,
+    limitMs = 10000,
+) {
+    const proc = start(env, limitMs);
+    const responses = new Map<number, JsonRpcResponse>();
+    try {
+        const url = await proc.ready;
+        let id = 0;
+        for (const request of [
+            {
+                method: "initialize",
+                params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } },
+            },
+            ...requests,
+        ]) {
+            const response = await fetch(url + "/mcp", {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${proc.key}`,
+                    Accept: "application/json, text/event-stream",
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ jsonrpc: "2.0", id: ++id, ...request }),
+                signal: AbortSignal.timeout(limitMs),
+            });
+            responses.set(id, (await response.json()) as JsonRpcResponse);
+        }
+    } finally {
+        await proc.close();
+    }
+    return { responses, stderr: proc.stderr() };
+}
+export async function startupFailure(env: Record<string, string>) {
+    const proc = start(env);
+    await proc.ready.catch(() => {});
+    await proc.close();
+    return { exitCode: await proc.closed, stdout: "", stderr: proc.stderr() };
 }

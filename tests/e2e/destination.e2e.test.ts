@@ -42,7 +42,7 @@ describe("destination control (#21, #34) against real ntfy servers", () => {
         session = await connect({ NTFY_URL: ntfyUrl, NTFY_TOPIC: main, NTFY_TOPICS_ALLOWLIST: alerts });
 
         const { tools } = await session.client.listTools();
-        for (const tool of tools) {
+        for (const tool of tools.filter(t => ['ntfy_me', 'ntfy_me_ask', 'ntfy_me_fetch'].includes(t.name))) {
             expect((tool.inputSchema.properties?.topic as { enum?: string[] }).enum).toEqual([main, alerts]);
         }
         const allowed = await callTool(session, "ntfy_me", { title: "Alert", message: "m", topic: alerts });

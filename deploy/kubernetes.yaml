@@ -1,0 +1,73 @@
+# Example for review in your GitOps repository. Supply a Secret named ntfy-me-mcp
+# with MCP_API_KEY, NTFY_URL, NTFY_TOKEN, NTFY_TOPIC and NTFY_CALLBACK_PUBLIC_URL.
+# Build locally: docker build -t ntfy-me-mcp:local .
+# Make this image available on each eligible node. Replace host/TLS settings.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ntfy-me-mcp
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ntfy-me-mcp
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: ntfy-me-mcp}
+  template:
+    metadata:
+      labels: {app: ntfy-me-mcp}
+    spec:
+      securityContext: {runAsUser: 1000, runAsNonRoot: true, fsGroup: 1000}
+      containers:
+        - name: server
+          image: ntfy-me-mcp:local
+          imagePullPolicy: Never
+          envFrom:
+            - secretRef: {name: ntfy-me-mcp}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: ntfy-me-mcp}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ntfy-me-mcp
+spec:
+  selector: {app: ntfy-me-mcp}
+  ports:
+    - {port: 8080, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ntfy-actions
+spec:
+  tls:
+    - hosts: [actions.example.com]
+      secretName: ntfy-actions-tls
+  rules:
+    - host: actions.example.com
+      http:
+        paths:
+          - path: /v1/callbacks/
+            pathType: Prefix
+            backend:
+              service:
+                name: ntfy-me-mcp
+                port: {number: 8080}

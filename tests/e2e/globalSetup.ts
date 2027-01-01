@@ -35,10 +35,10 @@ export default async function setup(project: TestProject) {
     if (!existsSync(entry)) {
         throw new Error("build/index.js is missing. Run `npm run build` before `npm run test:e2e`.");
     }
-    await assertDockerAvailable();
+    if (!process.env.NTFY_E2E_BINARY) await assertDockerAvailable();
     // Pull before any container starts, so a `docker run` never includes a slow
     // pull that could outlast the signal-time cleanup's second sweep.
-    await ensureImage();
+    if (!process.env.NTFY_E2E_BINARY) await ensureImage();
 
     // Random names: pids repeat across CI containers sharing one Docker daemon.
     const run = randomBytes(4).toString("hex");
@@ -51,6 +51,7 @@ export default async function setup(project: TestProject) {
     // this process group (including any cleanup child), so hand the cleanup to
     // a detached Node process that outlives the run and sweeps again later.
     const reapContainers = () => {
+        if (process.env.NTFY_E2E_BINARY) { void stopAll(); return; }
         spawn(process.execPath, ["-e", REAPER, JSON.stringify([open, auth, attachments])], {
             detached: true,
             stdio: "ignore",

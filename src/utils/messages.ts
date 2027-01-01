@@ -264,7 +264,14 @@ export async function fetchMessages(
     // Without a prototype, which would have a "constructor" before any topic of that name.
     const topics = Object.create(null) as Record<string, MessageData[]>;
     for (const message of messages) {
-      if (message) (topics[message.topic] ??= []).push(message);
+      if (message) {
+        // Cached actions may contain live bearer URLs. Never return them to a model.
+        if (Array.isArray(message.actions)) {
+          message.actions = message.actions.filter(action => action?.action === 'view' &&
+            typeof action.url === 'string' && !action.url.includes('/v1/callbacks/'));
+        }
+        (topics[message.topic] ??= []).push(message);
+      }
     }
 
     return { topics, ...(incomplete && { incomplete }) };

@@ -103,8 +103,8 @@ export function createProfileHandlers({ profiles, blank }: Profiles) {
     }
 
     return {
-        handleNotifyTool: ({ profile, ...input }: NotifyToolInput & { profile?: string }) =>
-            call({ ...input, profile }, SENDING, (handlers) => handlers.handleNotifyTool(input)),
+        handleNotifyTool: ({ profile, ...input }: NotifyToolInput & { profile?: string }, callbackUrls?: string[]) =>
+            call({ ...input, profile }, SENDING, (handlers) => handlers.handleNotifyTool(input, callbackUrls)),
         handleFetchTool: ({ profile, ...input }: FetchToolInput & { profile?: string }) =>
             call({ ...input, profile }, FETCHING, (handlers) => handlers.handleFetchTool(input)),
     };
