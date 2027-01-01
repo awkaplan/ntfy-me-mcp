@@ -93,7 +93,7 @@ describe("server tool list and the topic allowlist (#34)", () => {
             [{ method: "tools/list" }]
         );
 
-        for (const tool of responses.get(2)?.result?.tools ?? []) {
+        for (const tool of responses.get(2)?.result?.tools?.filter(t => ['ntfy_me','ntfy_me_fetch','ntfy_me_ask'].includes(t.name)) ?? []) {
             expect(tool.inputSchema.properties.topic?.enum).toEqual(["tool_list_probe", "alerts"]);
         }
         expect(stderr).toContain("NTFY_TOPICS_ALLOWLIST is set, so NTFY_ALLOW_TOPIC_OVERRIDE is ignored");
@@ -138,7 +138,7 @@ describe("server tool list and the topic allowlist (#34)", () => {
         expect(exitCode).toBe(1);
         expect(stdout).toBe("");
         expect(stderr).toContain("Invalid NTFY_TOPICS_ALLOWLIST entry 2: topic may only contain");
-        expect(stderr).not.toContain("running on stdio");
+        expect(stderr).not.toContain("Streamable HTTP listening");
     });
 });
 
@@ -166,7 +166,7 @@ describe("server tool list: email (#25)", () => {
         expect(stdout).toBe("");
         expect(stderr).toContain(message);
         expect(stderr).not.toContain("alice");
-        expect(stderr).not.toContain("running on stdio");
+        expect(stderr).not.toContain("Streamable HTTP listening");
     });
 
     it.each([
@@ -184,7 +184,7 @@ describe("server tool list: email (#25)", () => {
             { method: "tools/list" },
         ]);
 
-        expect(responses.get(2)?.result?.tools).toHaveLength(2);
+        expect(responses.get(2)?.result?.tools).toHaveLength(7);
         expect(stderr).not.toContain("mail");
     });
 

@@ -330,12 +330,13 @@ export function createToolHandlers(config: ToolHandlerConfig = {}) {
         tags,
         markdown,
         actions,
+        callbackOptions,
         click,
         attach,
         filename,
         icon,
         email,
-    }: NotifyToolInput) {
+    }: NotifyToolInput, callbackUrls: string[] = []) {
         try {
             const url = resolveUrl(customUrl);
             const topic = resolveTopic(customTopic);
@@ -376,10 +377,15 @@ export function createToolHandlers(config: ToolHandlerConfig = {}) {
                 headers["X-Icon"] = encodeHeaderValue(validateIconUrl(iconUrl));
             }
 
-            if (actions) {
-                validateViewActions(actions);
-            }
-            const viewActions = actions || processActions(message, attachUrl);
+            let next = 0;
+            const outgoingActions = actions?.map(action => {
+                if (action.action === 'view') return action;
+                const url = callbackUrls[next++];
+                if (!url) throw new Error('Invalid actions: missing callback.');
+                return { label: action.label, clear: action.clear ?? callbackOptions?.exclusive ?? true, url,
+                    ...(callbackOptions?.delivery === 'confirm' ? { action: 'view' } : { action: 'http', method: 'POST' }) };
+            }) ?? processActions(message, attachUrl);
+            validateViewActions(outgoingActions);
             const wantsMarkdown =
                 markdown !== undefined ? markdown : detectMarkdown(message);
             // Without automatic images, only as markdown if no app can load one from it (#88).
@@ -395,8 +401,8 @@ export function createToolHandlers(config: ToolHandlerConfig = {}) {
                 headers.Tags = encodeHeaderValue(tags.join(","));
             }
 
-            if (viewActions.length > 0) {
-                headers["X-Actions"] = encodeHeaderValue(JSON.stringify(viewActions));
+            if (outgoingActions.length > 0) {
+                headers["X-Actions"] = encodeHeaderValue(JSON.stringify(outgoingActions));
             }
 
             // Blank means not provided; otherwise validated like the schema does (#26).
@@ -417,7 +423,7 @@ export function createToolHandlers(config: ToolHandlerConfig = {}) {
             logger.info(
                 `Sending notification to ${cleanEndpoint}` +
                 `${shouldUseMarkdown ? " with Markdown formatting" : ""}` +
-                `${viewActions.length > 0 ? ` and ${viewActions.length} view action(s)` : ""}` +
+                `${outgoingActions.length > 0 ? ` and ${outgoingActions.length} ${callbackUrls.length ? 'notification' : 'view'} action(s)` : ""}` +
                 `${emailRecipient ? " and forwarding to email" : ""}`
             );
 
@@ -428,7 +434,7 @@ export function createToolHandlers(config: ToolHandlerConfig = {}) {
                 // Only the operator's server may send the request on elsewhere, and
                 // never with X-Email: fetch would repeat it, as it only drops
                 // Authorization.
-                redirect: onDefaultServer && !emailRecipient ? "follow" : "manual",
+                redirect: onDefaultServer && !emailRecipient && !callbackUrls.length ? "follow" : "manual",
                 signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
             });
 

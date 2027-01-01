@@ -1,10 +1,6 @@
-.git
-.github
-node_modules
-build
-test
-.env
-.env.*
-README.md
-LICENSE
-smithery.yaml
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!src/**

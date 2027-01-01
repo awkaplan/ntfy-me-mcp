@@ -70,11 +70,11 @@ describe("the running server with profiles", () => {
             `[NTFYME-LOG-INFO]: Profile main (default): ${home.url}, one topic, with a token, with an email address.`,
             `[NTFYME-LOG-INFO]: Profile family: ${home.url}, one topic, without a token, without an email address, automatic images off.`,
             `[NTFYME-LOG-INFO]: Profile work: ${work.url}, 2 topics, with a token, without an email address.`,
-            "[NTFYME-LOG-INFO]: ntfy-me-mcp running on stdio",
+            "[NTFYME-LOG-INFO]: Streamable HTTP listening",
         ]);
         expect(instructions).toMatch(/^Use ntfy_me when the user asks to be notified\./);
         expect(instructions).toMatch(/anyone can publish\. .*profile.* main: used if you leave this out\. My phone: personal messages\. family\. work\.$/);
-        for (const { inputSchema } of results[0]?.tools ?? []) {
+        for (const { inputSchema } of results[0]?.tools?.filter(t => ['ntfy_me','ntfy_me_ask','ntfy_me_fetch'].includes(t.name)) ?? []) {
             expect(inputSchema.properties).toMatchObject({ profile: { enum: ["main", "family", "work"] }, topic: { enum: ["builds", "deploys"] } });
             expect(inputSchema.properties).not.toHaveProperty("url");
         }

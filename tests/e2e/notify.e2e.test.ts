@@ -10,12 +10,28 @@ describe("ntfy_me against a real ntfy server", () => {
     let session: McpSession | undefined;
 
     afterEach(async () => {
-        // Close first: stdout is parsed until the server exits, and it must
-        // have carried only JSON-RPC for the whole session.
         const current = session;
         session = undefined;
         await current?.close();
         expect(current?.errors ?? []).toEqual([]);
+    });
+
+    it('round trips native buttons and resumes a timed out ask without leaking tokens', async () => {
+        const topic = uniqueTopic('callbacks');
+        session = await connect({NTFY_URL:ntfyUrl,NTFY_TOPIC:topic});
+        const ask = await callTool(session,'ntfy_me_ask',{title:'Release',message:'Publish?',timeoutSeconds:0,
+            choices:[{label:'Approve',value:'yes'},{label:'Cancel',value:'no'}]});
+        expect(ask.structuredContent).toMatchObject({status:'timeout'});
+        const [message] = await pollTopic(ntfyUrl,topic);
+        expect(message.actions?.[0]).toMatchObject({action:'http',method:'POST',label:'Approve'});
+        const [yes,no] = message.actions!.map(a=>session!.url+new URL(a.url!).pathname);
+        const fetched = await callTool(session,'ntfy_me_fetch',{});
+        expect(JSON.stringify([ask,fetched,session.stderr()])).not.toContain('/v1/callbacks/');
+        const wait=callTool(session,'ntfy_me_wait',{notificationIds:[ask.structuredContent!.notificationId]});
+        expect((await fetch(yes)).status).toBe(200);
+        expect((await fetch(yes,{method:'POST'})).status).toBe(200);
+        expect((await wait).structuredContent).toMatchObject({status:'triggered',events:[{value:'yes'}]});
+        for(const url of [yes,no]) expect((await fetch(url,{method:'POST'})).status).toBe(410);
     });
 
     it("publishes title, message, priority and tags", async () => {

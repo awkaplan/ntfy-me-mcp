@@ -1,49 +1,16 @@
 {
   "name": "ntfy-me-mcp",
   "version": "1.4.2",
-  "description": "An ntfy MCP server for sending ntfy notifications to your self-hosted ntfy server from AI Agents 📤 (supports secure token auth & more - use with npx or docker!)",
-  "keywords": [
-    "ntfy",
-    "mcp",
-    "mcp-server",
-    "notifications",
-    "modelcontextprotocol",
-    "self-hosted",
-    "server",
-    "LLM",
-    "ntfy-me",
-    "ntfy-me-mcp",
-    "ntfy-mcp",
-    "ntfy-server",
-    "ntfy-notifications",
-    "ntfy-mcp-server",
-    "model-context-protocol",
-    "push-notifications",
-    "typescript",
-    "AI-integration",
-    "copilot",
-    "visual-studio-code",
-    "vscode",
-    "claude"
-  ],
+  "private": true,
+  "description": "Standalone Streamable HTTP MCP server for two-way ntfy notifications",
   "type": "module",
   "main": "build/index.js",
-  "bin": {
-    "ntfy-me-mcp": "build/index.js"
-  },
   "engines": {
     "node": ">=24"
   },
-  "files": [
-    "build/**/*",
-    "skills/**/*",
-    "README.md",
-    "LICENSE"
-  ],
   "scripts": {
     "build": "tsc && chmod +x build/index.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "bundle": "node mcpb/build.mjs",
     "start": "node build/index.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -65,6 +32,6 @@
   "license": "GPL-3.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gitmotion/ntfy-me-mcp.git"
+    "url": "git+https://github.com/awkaplan/ntfy-me-mcp.git"
   }
 }

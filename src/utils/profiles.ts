@@ -275,7 +275,7 @@ function describeUnused(env: Env, isSet: (name: string) => boolean, blank: strin
     }
 
     const unknown = Object.keys(env).filter(
-        (name) => ENDS_LIKE_A_SETTING.test(name) && !known.includes(name) && !isProfileSetting(name) && isSet(name)
+        (name) => name !== 'NTFY_CALLBACK_PUBLIC_URL' && ENDS_LIKE_A_SETTING.test(name) && !known.includes(name) && !isProfileSetting(name) && isSet(name)
     );
     if (unknown.length > 0) {
         warnings.push(`Not used: ${unknown.join(", ")}. A setting of a profile starts with NTFY_PROFILE_.`);

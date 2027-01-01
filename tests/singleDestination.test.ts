@@ -116,13 +116,13 @@ it("without NTFY_URL, the public server is used as before", async () => {
     // Never a call here: it would reach ntfy.sh.
     const { responses, stderr } = await exchange({ NTFY_TOPIC: "alerts", NTFY_URL: "" }, [{ method: "tools/list" }]);
 
-    expect(responses.get(2)?.result?.tools).toHaveLength(2);
+    expect(responses.get(2)?.result?.tools).toHaveLength(7);
     expect(stderr.trim().split("\n")).toMatchInlineSnapshot(`
       [
         "[NTFYME-LOG-INFO]: No NTFY_TOKEN configured for https://ntfy.sh/alerts. Assuming the topic is public unless an accessToken is supplied per request.",
         "[NTFYME-LOG-INFO]: Topic locked to NTFY_TOPIC (alerts). Set NTFY_ALLOW_TOPIC_OVERRIDE=true to let tools choose a topic.",
         "[NTFYME-LOG-INFO]: Server locked to NTFY_URL (https://ntfy.sh). Set NTFY_ALLOW_URL_OVERRIDE=true to let tools choose a server.",
-        "[NTFYME-LOG-INFO]: ntfy-me-mcp running on stdio",
+        "[NTFYME-LOG-INFO]: Streamable HTTP listening",
       ]
     `);
 });

@@ -1,14 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { start } from '../helpers/server.js';
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-
-const entry = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "build", "index.js");
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 export interface McpSession {
+    url: string;
     client: Client;
     /** Everything the server wrote to stderr so far. */
     stderr(): string;
@@ -17,51 +13,22 @@ export interface McpSession {
     close(): Promise<void>;
 }
 
-/**
- * Starts the server (build/index.js unless args name another) the way an MCP client
- * does (stdio), with only the given env (plus PATH), from a fresh empty directory
- * so no .env applies.
- */
-export async function connect(env: Record<string, string>, args = [entry]): Promise<McpSession> {
-    if (!env.NTFY_URL) {
-        // Without it the server would default to the public ntfy.sh.
-        throw new Error("e2e sessions need an explicit NTFY_URL");
-    }
-    const cwd = mkdtempSync(join(tmpdir(), "ntfy-me-e2e-"));
-    const removeCwd = () => rmSync(cwd, { recursive: true, force: true });
-    const transport = new StdioClientTransport({
-        command: process.execPath,
-        args,
-        cwd,
-        env: { PATH: process.env.PATH ?? "", ...env },
-        stderr: "pipe",
-    });
-    let stderr = "";
-    transport.stderr?.on("data", (chunk) => (stderr += chunk));
-
+export async function connect(env: Record<string, string>): Promise<McpSession> {
+    if (!env.NTFY_URL) throw new Error('e2e sessions need an explicit NTFY_URL');
+    const proc = start(env);
     const errors: Error[] = [];
-    const client = new Client({ name: "ntfy-me-e2e", version: "0.0.0" });
-    client.onerror = (error) => errors.push(error);
+    const client = new Client({ name: 'ntfy-me-e2e', version: '0.0.0' });
+    client.onerror = error => errors.push(error);
     try {
-        await client.connect(transport);
-    } catch (error) {
-        try {
-            removeCwd();
-        } catch {
-            // the server may still be exiting (EBUSY on Windows); keep the real error
-        }
-        throw error;
-    }
-
-    return {
-        client,
-        stderr: () => stderr,
-        errors,
-        close: async () => {
+        const url = await proc.ready;
+        await client.connect(new StreamableHTTPClientTransport(new URL(url + '/mcp'), {
+            requestInit: { headers: { Authorization: `Bearer ${proc.key}` } }
+        }));
+        return { client, url, stderr: proc.stderr, errors, close: async () => {
             await client.close();
-            removeCwd();
-        },
-    };
+            await proc.close();
+        }};
+    } catch (error) { await proc.close(); throw error; }
 }
 
 export interface ToolResult {
